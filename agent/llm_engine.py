@@ -116,7 +116,7 @@ class DiagnosisEngine:
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.2,
-                max_tokens=500,
+                max_tokens=2000,
             )
 
             elapsed_ms = round((time.monotonic() - t0) * 1000, 1)
