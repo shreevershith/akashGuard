@@ -67,7 +67,9 @@ class Settings(BaseSettings):
     recovery_failure_cooldown_seconds: int = 300  # Back-off after a failed or skipped recovery
 
     # --- Access control ---
-    admin_token: str = ""  # Empty = admin routes disabled
+    admin_token: str = ""
+    # Telegram: only report problems (failed or skipped recovery, LLM errors).
+    telegram_failures_only: bool = True  # Empty = admin routes disabled
     simulate_enabled: bool = False
     enable_docs: bool = False
     trust_cf_header: bool = False  # Only True when the app is reachable solely through Cloudflare

@@ -164,6 +164,7 @@ class DiagnosisEngine:
 
         except Exception as exc:
             logger.error("diagnose failed for service=%s: %s", service_name, exc)
+            failure = f"LLM call failed: {type(exc).__name__}"
 
             bus.emit("llm_response", {
                 "service": service_name,
@@ -189,7 +190,7 @@ class DiagnosisEngine:
             except Exception as db_exc:
                 logger.error("failed to record fallback decision: %s", db_exc)
 
-            return {**SAFE_FALLBACK}
+            return {**SAFE_FALLBACK, "llm_error": failure}
 
     @staticmethod
     def _parse_response(raw: str) -> dict[str, Any]:

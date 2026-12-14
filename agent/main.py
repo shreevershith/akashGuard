@@ -417,6 +417,9 @@ class AkashGuardAgent:
             recent_checks=checks,
         )
 
+        if diagnosis.get("llm_error"):
+            await self.notifier.notify_problem(name, diagnosis["llm_error"])
+
         action = diagnosis["recommended_action"]
         confidence = diagnosis["confidence"]
         decision_id = diagnosis.get("decision_id")
@@ -467,6 +470,7 @@ class AkashGuardAgent:
         if not sdl:
             logger.error("service=%s has no SDL, cannot redeploy. Set sdl_template in DB or AUTO_DISCOVER_SDL_TEMPLATE_PATH.", name)
             bus.emit("recovery_skipped", {"service": name, "reason": "no_sdl", "message": "No SDL template; set AUTO_DISCOVER_SDL_TEMPLATE_PATH or register service with SDL"})
+            await self.notifier.notify_problem(name, "recovery skipped, no SDL template")
             return
 
         detection_time = time.time()
@@ -480,6 +484,7 @@ class AkashGuardAgent:
                 bus.emit("recovery_skipped", {"service": name, "reason": "guard", "message": blocked})
                 recovery_cooldowns[name] = time.time() + settings.recovery_failure_cooldown_seconds
                 chaos.finish(name, "skipped")
+                await self.notifier.notify_problem(name, f"recovery skipped: {blocked}")
                 return
 
             bus.emit("recovery_start", {
@@ -553,6 +558,7 @@ class AkashGuardAgent:
             recovery_cooldowns[name] = time.time() + settings.recovery_failure_cooldown_seconds
             chaos.finish(name, "failed")
             logger.error("service=%s recovery failed: %s", name, result["error"])
+            await self.notifier.notify_problem(name, "recovery failed, check the dashboard and Akash Console")
 
     async def _vision_verify(self, service_name: str, uri: str) -> None:
         """After recovery, wait briefly then screenshot and send to Venice vision for Telegram."""

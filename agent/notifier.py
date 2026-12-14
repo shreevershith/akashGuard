@@ -42,11 +42,15 @@ def _short_provider(provider: str) -> str:
     return provider[:12] + "..." if len(provider) > 12 else provider
 
 
+PROBLEM_ALERT_INTERVAL = 3600
+
+
 class TelegramNotifier:
 
     def __init__(self) -> None:
         self._base_url = f"https://api.telegram.org/bot{settings.telegram_bot_token}"
         self._chat_id = settings.telegram_chat_id
+        self._last_problem_at: float | None = None
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
         self._enabled = bool(settings.telegram_bot_token and settings.telegram_chat_id)
         self.venice = VeniceClient()
@@ -128,8 +132,20 @@ class TelegramNotifier:
     # 4. notify_recovery_complete — report card + voice overview (text+image+voice)
     # ------------------------------------------------------------------
 
+    async def notify_problem(self, service_name: str, reason: str) -> bool:
+        """Something needs a human. At most one message an hour."""
+        now = time.monotonic()
+        if self._last_problem_at is not None and now - self._last_problem_at < PROBLEM_ALERT_INTERVAL:
+            return False
+        sent = await self.send_message(f"AkashGuard needs attention ({service_name}): {reason}")
+        if sent:
+            self._last_problem_at = now
+        return sent
+
     async def notify_first_failure(self, service_name: str, error: str) -> bool:
         """Notification #1: First health check failure. Text only."""
+        if settings.telegram_failures_only:
+            return False
         text = f"AkashGuard: {service_name} health check failed. Monitoring..."
         ok = await self.send_message(text)
         if ok:
@@ -140,6 +156,8 @@ class TelegramNotifier:
         self, service_name: str, failures: int, threshold: int,
     ) -> bool:
         """Notification #2: Consecutive failure threshold hit. Text only."""
+        if settings.telegram_failures_only:
+            return False
         text = (
             f"AkashGuard: {service_name} has failed {failures} consecutive health checks. "
             f"Consulting AI for diagnosis..."
@@ -153,6 +171,8 @@ class TelegramNotifier:
         self, service_name: str, diagnosis: dict[str, Any],
     ) -> bool:
         """Notification #3: LLM diagnosis result. Text only."""
+        if settings.telegram_failures_only:
+            return False
         confidence_pct = int(diagnosis.get("confidence", 0) * 100)
         text = (
             f"AkashGuard AI Decision for {service_name}:\n"
@@ -177,6 +197,8 @@ class TelegramNotifier:
         - Incident report card (image)
         - ONE voice note summarizing the incident (no numbers in audio)
         """
+        if settings.telegram_failures_only:
+            return False
         success = result.get("success", False)
 
         if not success:
