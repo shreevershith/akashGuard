@@ -405,6 +405,10 @@ class AkashGuardAgent:
             "threshold": settings.failure_threshold,
         })
 
+        if status != "down":
+            # Fewer than failure_threshold checks in a row have failed; wait for the next one.
+            return
+
         logger.warning("service=%s status=%s, requesting LLM diagnosis", name, status)
 
         bus.emit("diagnosis_start", {"service": name})
