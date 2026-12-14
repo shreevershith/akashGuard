@@ -56,12 +56,13 @@ Wait until the dashboard shows it as healthy.
 ### VMs with less than 1 GB of memory
 
 The image cannot be built on a 512 MB VM. Add swap, install `docker.io` and `docker-compose-v2`,
-build on your own machine and copy the image over:
+and use the image that GitHub Actions publishes for each commit on `main`. Once the run has passed,
+on the server:
 
 ```bash
-docker compose build agent
-docker save ghcr.io/shreevershith/akashguard-agent:local | gzip | ssh root@SERVER 'gunzip | docker load'
-ssh root@SERVER 'cd akashGuard && docker compose up -d --no-build'
+cd akashGuard && git pull
+sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$(git rev-parse HEAD)/" .env
+docker compose up -d --no-build
 ```
 
 Do not leave a second copy of the stack running elsewhere: two agents would manage the same Akash account.
@@ -80,6 +81,6 @@ Do not leave a second copy of the stack running elsewhere: two agents would mana
 | Stop all deployments by the agent | `RECOVERY_ENABLED=false` in `.env`, then `sudo docker compose up -d` |
 | Hide the public button | `CHAOS_ENABLED=false`, same restart |
 | Update (1 GB or more) | `git pull && sudo docker compose up -d --build` |
-| Update (512 MB) | Build elsewhere and copy the image, as above |
+| Update (512 MB) | Pull the published image, as above |
 | Change the demo SDL | Edit `secrets/demo-sdl.yaml`. The stored copy is only written on first registration, so update it in the database before the next redeploy |
 | Back up the database | `sudo docker compose cp agent:/data ./backup` |
