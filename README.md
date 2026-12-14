@@ -4,6 +4,8 @@
 
 AkashGuard monitors services deployed on Akash Network, diagnoses failures using AI, and autonomously recovers them. When a deployment is killed or a provider goes down, AkashGuard detects the failure, reasons about the best recovery action via LLM, and redeploys to a new provider automatically. Zero human intervention required.
 
+**Live demo:** [akashguard.shreevershith.com](https://akashguard.shreevershith.com). Press **Break it** to close the demo deployment and watch the agent rebuild it. The button is rate limited.
+
 Built for the **Open Agents Hackathon** (Feb 25, 2026 — Yes SF, San Francisco). 🥈 2nd Place, Akash Track.
 
 ---
@@ -16,15 +18,15 @@ Monitor loop (every 15s by default)
   |-- Health check all monitored services
   |-- Record metrics (status code, response time, errors)
   |-- If service unhealthy (3+ consecutive failures by default):
-  |   |-- LLM diagnosis (Groq, e.g. Llama 3.3 70B)
+  |   |-- LLM diagnosis (Groq, openai/gpt-oss-120b by default)
   |   |   -> Recommends action: redeploy / wait / scale / none
   |   |-- If redeploy (confidence ≥ 70%):
   |   |   |-- Close old deployment on Akash (best effort)
   |   |   |-- Create new deployment via Akash Console API
-  |   |   |-- Wait for bids (15s), accept cheapest, create lease
+  |   |   |-- Wait for bids (15s), pick one of the cheapest, create lease
   |   |   |-- Poll for URIs (up to 60s), update DB
   |   |   +-- Post-recovery cooldown (60s) before re-evaluating
-  |   +-- Telegram alert (optional)
+  |   +-- Telegram alert if something needs a human (optional)
   +-- Stream events to dashboard via SSE
 ```
 
@@ -39,16 +41,18 @@ Monitor loop (every 15s by default)
 
 - **Autonomous recovery** — Detects failures and redeploys to new providers without human intervention
 - **Killed-deployment handling** — When you kill a deployment in Akash Console, the agent marks it down, seeds failure records, and triggers redeploy (no manual re-register)
-- **AI-powered diagnosis** — Groq (OpenAI-compatible API; default Llama 3.3 70B) analyzes health data and recommends redeploy / wait / scale
+- **AI-powered diagnosis** — Groq (OpenAI-compatible API; default `openai/gpt-oss-120b`) analyzes health data and recommends redeploy / wait / scale
 - **Real-time dashboard** — Live SSE updates; full sync on load/refresh and auto-refresh every 15s (services, pipeline, event log, stats)
 - **Dashboard refresh** — “Refresh” button and pipeline hydration from recent events so the pipeline does not reset to “Ping” on page reload
 - **Optional parallel recovery** — `RECOVERY_PARALLEL=true` allows up to 2 concurrent recoveries for faster multi-service restoration
 - **Provider diversity** — Picks randomly from the top N cheapest bids (`RECOVERY_BID_TOP_N`) and deprioritizes providers that recently failed `create_lease`, so the same provider is not chosen every time
 - **SDL fallback** — Auto-discovered services without SDL in DB can still be recovered using `AUTO_DISCOVER_SDL_TEMPLATE_PATH` or `/app/chatbot-sdl.yaml` in Docker
-- **Telegram alerts** — Notifications on threshold hit, LLM decision, and recovery complete/failed
-- **Venice voice + vision** — Spoken incident summaries and visual recovery verification (optional)
+- **Telegram alerts** — By default only problems (failed or skipped recovery, LLM errors), at most one an hour. Set `TELEGRAM_FAILURES_ONLY=false` for every step
+- **Public demo button** — “Break it”, protected by Cloudflare Turnstile, a cooldown and per-visitor and daily limits, with a replay of the last successful run
+- **Spend guards** — Daily redeploy caps and a kill switch (`RECOVERY_ENABLED=false`)
+- **Venice voice + vision** — Optional; voice summaries need `VENICE_API_KEY` and `TELEGRAM_FAILURES_ONLY=false`
 - **Post-recovery cooldown** — 60s (configurable) to avoid thrashing
-- **Demo mode** — Simulate failures via API for testing
+- **Demo mode** — Simulate failures via API for testing (off unless `SIMULATE_ENABLED=true`)
 
 ---
 
@@ -67,11 +71,14 @@ Monitor loop (every 15s by default)
 | Layer | Technology |
 |-------|------------|
 | Runtime | Python 3.11, asyncio, FastAPI |
-| AI/LLM | Groq (diagnosis); AkashML optional for other stacks |
+| AI/LLM | Groq: `openai/gpt-oss-120b` (diagnosis), `openai/gpt-oss-20b` (demo chatbot) |
 | Voice + Vision | Venice AI (optional) |
 | Infrastructure | Akash Network, Docker, Akash Console API |
 | Database | SQLite (WAL) |
 | Alerts | Telegram Bot API |
+| Hosting | DigitalOcean droplet, Docker Compose |
+| Edge | Cloudflare Tunnel, Access, Turnstile |
+| CI | GitHub Actions (tests; agent image to GHCR) |
 | Tracing | Langfuse (optional) |
 
 ### Project Structure
@@ -88,11 +95,14 @@ akashguard/
 │   ├── event_bus.py      # In-process event bus for SSE
 │   ├── notifier.py       # Telegram + Venice
 │   ├── config.py         # Pydantic settings
+│   ├── chaos.py          # Public demo limits, spend guards, replay
 │   └── static/
 │       └── dashboard.html# Real-time dashboard
 ├── chatbot/              # Example monitored service
 ├── deploy/               # SDL for agent and chatbot
+├── tests/                # pytest suite
 ├── data/                 # SQLite DB (gitignored)
+├── docker-compose.yml    # Production: agent + Cloudflare Tunnel
 ├── .env.example
 └── README.md
 ```
@@ -101,7 +111,10 @@ akashguard/
 
 ## Production
 
-See [deploy/DEPLOY.md](deploy/DEPLOY.md): a free VM behind Cloudflare Tunnel, a rate-limited public "Break it" demo, and daily redeploy caps.
+Runs on a small DigitalOcean droplet behind Cloudflare Tunnel.
+
+- [deploy/DEPLOY.md](deploy/DEPLOY.md): how to deploy and operate it
+- [deploy/PRODUCTION.md](deploy/PRODUCTION.md): what is running, why, and what went wrong on the way
 
 ## Quick Start
 
@@ -109,7 +122,7 @@ See [deploy/DEPLOY.md](deploy/DEPLOY.md): a free VM behind Cloudflare Tunnel, a 
 
 - Python 3.11+
 - Docker (for container workflow)
-- API keys: **Akash Console**, **Groq** (diagnosis LLM); optional: AkashML (chatbot), Telegram, Venice
+- API keys: **Akash Console**, **Groq** (diagnosis LLM); optional: a second Groq key (chatbot), Telegram, Venice
 
 ### Setup
 
@@ -144,6 +157,15 @@ uvicorn agent.api:app --host 0.0.0.0 --port 8000
 
 ---
 
+## Tests
+
+```bash
+pip install -r agent/requirements-dev.txt -r chatbot/requirements.txt
+python -m pytest -q
+```
+
+---
+
 ## Docker
 
 ### Agent
@@ -157,7 +179,7 @@ docker run --rm -d --name akashguard-agent -p 8000:8000 --env-file .env DOCKER_H
 Optional: persist DB across restarts
 
 ```powershell
-docker run --rm -d --name akashguard-agent -p 8000:8000 --env-file .env -v "${PWD}/data:/app/agent/data" DOCKER_HUB_USERNAME/akashguard-agent:latest
+docker run --rm -d --name akashguard-agent -p 8000:8000 --env-file .env -e DB_PATH=/data/akashguard.db -v akashguard-data:/data DOCKER_HUB_USERNAME/akashguard-agent:latest
 ```
 
 ### Chatbot
@@ -166,6 +188,16 @@ docker run --rm -d --name akashguard-agent -p 8000:8000 --env-file .env -v "${PW
 docker build -t DOCKER_HUB_USERNAME/akashguard-chatbot:latest chatbot/
 docker push DOCKER_HUB_USERNAME/akashguard-chatbot:latest
 ```
+
+The chatbot works with any OpenAI-compatible API. Its variables keep the `AKASHML_` prefix; to use Groq, set in the SDL:
+
+```
+AKASHML_API_KEY=<a key used only by the chatbot>
+AKASHML_BASE_URL=https://api.groq.com/openai/v1
+AKASHML_MODEL=openai/gpt-oss-20b
+```
+
+Its address is public, so it limits use: 5 messages a minute and 50 a day across all visitors (`CHAT_MAX_PER_MINUTE`, `CHAT_MAX_PER_DAY`), 300 characters a message. These limits do not protect the key from the hosting provider, who can read it.
 
 ---
 
@@ -250,12 +282,20 @@ See [.env.example](.env.example). Key variables:
 | `AKASH_CONSOLE_API_BASE` | Console API base URL | `https://console-api.akash.network/v1` |
 | `GROQ_API_KEY` | Groq API key for diagnosis LLM | required for diagnosis |
 | `GROQ_BASE_URL` | Groq OpenAI-compatible base URL | `https://api.groq.com/openai/v1` |
-| `GROQ_MODEL` | Diagnosis model id | `llama-3.3-70b-versatile` |
+| `GROQ_MODEL` | Diagnosis model id | `openai/gpt-oss-120b` |
 | `AKASHML_API_KEY` | AkashML (optional; not used for agent diagnosis) | optional |
 | `AKASHML_BASE_URL` | AkashML base URL | `https://api.akashml.com/v1` |
 | `AKASHML_MODEL` | AkashML model | `meta-llama/Llama-3.3-70B-Instruct` |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token | optional |
 | `TELEGRAM_CHAT_ID` | Telegram chat ID | optional |
+| `TELEGRAM_FAILURES_ONLY` | Send only problem alerts | `true` |
+| `ADMIN_TOKEN` | Token for admin routes; empty disables them | empty |
+| `CHAOS_ENABLED` | Public “Break it” button (also needs Turnstile keys) | `false` |
+| `CHAOS_COOLDOWN_SECONDS` | Pause between public runs | `1800` |
+| `CHAOS_PER_IP_PER_DAY` / `CHAOS_PER_DAY` | Public runs per visitor / in total per day | `1` / `6` |
+| `RECOVERY_ENABLED` | `false` stops all deployments by the agent | `true` |
+| `MAX_REDEPLOYS_PER_DAY` | Redeploy cap, all services | `10` |
+| `MAX_REDEPLOYS_PER_SERVICE_PER_DAY` | Redeploy cap per service | `8` |
 | `HEALTH_CHECK_INTERVAL` | Seconds between monitor cycles | `15` |
 | `FAILURE_THRESHOLD` | Consecutive failures before recovery | `3` |
 | `RECOVERY_COOLDOWN_SECONDS` | Cooldown after successful recovery | `60` |
@@ -278,8 +318,10 @@ See [.env.example](.env.example). Key variables:
 
 ## Venice AI Integration (Optional)
 
-- **Voice:** After recovery, a short spoken summary is generated and sent as a Telegram voice message.
-- **Vision:** After redeploy, a screenshot of the service is sent to Venice Vision to verify the page looks healthy.
+- **Voice:** After recovery, a short spoken summary is sent as a Telegram voice message. Off unless `TELEGRAM_FAILURES_ONLY=false`.
+- **Vision:** After redeploy, a screenshot of the service is checked by Venice Vision. The result is only logged.
+
+The production setup does not use Venice.
 
 If `VENICE_API_KEY` is not set, these features are skipped and the agent runs normally.
 
@@ -288,10 +330,10 @@ If `VENICE_API_KEY` is not set, these features are skipped and the agent runs no
 ## Demo Flow
 
 1. Open the dashboard — services and pipeline show current state.
-2. Kill a deployment (Akash Console or “Kill service” in the dashboard).
+2. Press “Break it” on the dashboard, or close the deployment in Akash Console.
 3. Agent marks it down, runs LLM diagnosis, and redeploys (if SDL is available).
-4. Dashboard and Telegram show recovery progress and result.
-5. Optional: use “Simulate failure” to inject fake failures without killing a real deployment.
+4. The dashboard shows recovery progress and the result.
+5. Optional, for testing: the `simulate-failure` endpoint injects fake failures without closing a real deployment.
 
 ---
 

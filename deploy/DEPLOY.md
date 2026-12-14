@@ -1,6 +1,6 @@
 # Deploying AkashGuard
 
-A free VM runs the agent. Cloudflare Tunnel is the only way in, so the VM opens no web ports.
+A small VM runs the agent. Cloudflare Tunnel is the only way in, so the VM opens no web ports.
 
 ## 1. Before you start
 
@@ -21,9 +21,10 @@ A free VM runs the agent. Cloudflare Tunnel is the only way in, so the VM opens 
 
 ## 3. The VM
 
-Oracle Cloud Always Free (Ampere, Ubuntu) or GCP e2-micro.
+Any small Ubuntu VM works. Production uses a DigitalOcean droplet with 1 vCPU and 512 MB ($4 a month).
+Oracle Cloud Always Free is an option when it has capacity.
 
-Allow inbound SSH only, with key authentication. Then:
+Allow inbound SSH only, with key authentication and password login disabled. Then:
 
 ```bash
 sudo apt-get update && sudo apt-get -y upgrade
@@ -38,8 +39,9 @@ nano secrets/demo-sdl.yaml
 In `secrets/demo-sdl.yaml`:
 
 - Set the image to a fixed tag you have pushed, not `latest`.
-- Leave `AKASHML_API_KEY` empty. The demo only needs `/health`, and the chatbot's URL is public,
-  so a real key would let any visitor spend it.
+- For a chatbot that replies, set `AKASHML_API_KEY` to a Groq key used by nothing else, with
+  `AKASHML_BASE_URL=https://api.groq.com/openai/v1` and `AKASHML_MODEL=openai/gpt-oss-20b`.
+  The hosting provider can read this key. Leave it empty if you do not need replies; the demo only needs `/health`.
 
 ## 4. Start
 
@@ -50,6 +52,19 @@ sudo docker compose logs -f agent
 
 With `DEMO_DSEQ` empty, the agent deploys the demo service itself after a few health checks.
 Wait until the dashboard shows it as healthy.
+
+### VMs with less than 1 GB of memory
+
+The image cannot be built on a 512 MB VM. Add swap, install `docker.io` and `docker-compose-v2`,
+build on your own machine and copy the image over:
+
+```bash
+docker compose build agent
+docker save ghcr.io/shreevershith/akashguard-agent:local | gzip | ssh root@SERVER 'gunzip | docker load'
+ssh root@SERVER 'cd akashGuard && docker compose up -d --no-build'
+```
+
+Do not leave a second copy of the stack running elsewhere: two agents would manage the same Akash account.
 
 ## 5. Check before sharing the link
 
@@ -64,5 +79,7 @@ Wait until the dashboard shows it as healthy.
 |---|---|
 | Stop all deployments by the agent | `RECOVERY_ENABLED=false` in `.env`, then `sudo docker compose up -d` |
 | Hide the public button | `CHAOS_ENABLED=false`, same restart |
-| Update | `git pull && sudo docker compose up -d --build` |
+| Update (1 GB or more) | `git pull && sudo docker compose up -d --build` |
+| Update (512 MB) | Build elsewhere and copy the image, as above |
+| Change the demo SDL | Edit `secrets/demo-sdl.yaml`. The stored copy is only written on first registration, so update it in the database before the next redeploy |
 | Back up the database | `sudo docker compose cp agent:/data ./backup` |
