@@ -29,7 +29,12 @@ def unsubscribe(q: asyncio.Queue[dict]) -> None:
         pass
 
 
+def subscriber_count() -> int:
+    return len(_subscribers)
+
+
 def emit(event_type: str, data: dict[str, Any]) -> None:
+    # Everything emitted here is public: never pass raw API responses or manifests.
     event = {
         "type": event_type,
         "data": data,

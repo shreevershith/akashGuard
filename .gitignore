@@ -48,3 +48,5 @@ desktop.ini
 
 # Logs
 *.log
+# Server-only secrets (demo SDL)
+secrets/

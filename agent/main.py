@@ -19,11 +19,13 @@ from agent.database import (
     init_db,
     mark_stale_discovered_services,
     record_health_check,
+    record_recovery_attempt,
     update_placeholder_to_discovered,
     update_service_deployment,
     update_service_status,
     upsert_discovered_service,
 )
+import agent.chaos as chaos
 import agent.event_bus as bus
 from agent.health_checker import HealthChecker
 from agent.llm_engine import DiagnosisEngine
@@ -472,6 +474,14 @@ class AkashGuardAgent:
 
         # Concurrency limit: 1 by default (sequential), or up to recovery_parallel_max when RECOVERY_PARALLEL=true
         async with recovery_semaphore:
+            blocked = chaos.recovery_blocked_reason(sid)
+            if blocked:
+                logger.warning("service=%s recovery skipped: %s", name, blocked)
+                bus.emit("recovery_skipped", {"service": name, "reason": "guard", "message": blocked})
+                recovery_cooldowns[name] = time.time() + settings.recovery_failure_cooldown_seconds
+                chaos.finish(name, "skipped")
+                return
+
             bus.emit("recovery_start", {
                 "service": name,
                 "reason": diagnosis["diagnosis"],
@@ -479,6 +489,7 @@ class AkashGuardAgent:
             })
             logger.info("service=%s initiating recovery (confidence=%.2f)", name, confidence)
             t0 = time.monotonic()
+            record_recovery_attempt(sid, time.time())
             result = await self.recovery_engine.recover_service(
                 service_id=sid,
                 sdl=sdl,
@@ -525,6 +536,8 @@ class AkashGuardAgent:
                 name, result["new_dseq"], result["provider"], result["uris"],
             )
 
+            chaos.finish(name, "success")
+
             # Vision-based health verification (background task)
             if new_uri:
                 asyncio.create_task(
@@ -537,6 +550,8 @@ class AkashGuardAgent:
                 "error": result.get("error", "Unknown error"),
                 "step": "recovery",
             })
+            recovery_cooldowns[name] = time.time() + settings.recovery_failure_cooldown_seconds
+            chaos.finish(name, "failed")
             logger.error("service=%s recovery failed: %s", name, result["error"])
 
     async def _vision_verify(self, service_name: str, uri: str) -> None:

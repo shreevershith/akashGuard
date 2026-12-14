@@ -2,20 +2,24 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import secrets
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.responses import StreamingResponse
 
+import agent.chaos as chaos
 import agent.database as db
 import agent.event_bus as bus
 from agent.config import settings
 
 STATIC_DIR = Path(__file__).parent / "static"
+MAX_SSE_CLIENTS = 200
+logger = logging.getLogger("akashguard.api")
 
 # ---------------------------------------------------------------------------
 # Agent lifecycle — runs the monitoring loop inside the FastAPI process so the
@@ -31,6 +35,7 @@ async def _start_agent() -> None:
     global _agent_instance, _agent_task
 
     db.init_db()
+    _register_demo_service()
 
     if not settings.agent_auto_monitor:
         return
@@ -49,6 +54,21 @@ async def _start_agent() -> None:
             await asyncio.sleep(settings.health_check_interval)
 
     _agent_task = asyncio.create_task(_loop())
+
+
+def _register_demo_service() -> None:
+    """Register the demo service once. With no DEMO_DSEQ the agent deploys it on first run."""
+    name = settings.demo_service_name
+    if not settings.demo_sdl_path or any(s["name"] == name for s in db.get_all_services()):
+        return
+    if settings.demo_dseq and not settings.demo_health_url:
+        # A placeholder URL would fail its checks and replace a working deployment.
+        raise RuntimeError("DEMO_DSEQ needs DEMO_HEALTH_URL")
+    sdl = Path(settings.demo_sdl_path).read_text()
+    sid = db.add_or_update_service(name, settings.demo_health_url or "http://0.0.0.0/health", sdl)
+    if settings.demo_dseq:
+        db.update_service_deployment(sid, settings.demo_dseq, "")
+    logger.info("registered demo service %s", name)
 
 
 async def _stop_agent() -> None:
@@ -75,14 +95,38 @@ async def lifespan(app: FastAPI):
 # App
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="AkashGuard", docs_url="/docs", lifespan=lifespan)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title="AkashGuard",
+    lifespan=lifespan,
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def require_admin(x_admin_token: str = Header(default="")) -> None:
+    expected = settings.admin_token
+    if not expected or not secrets.compare_digest(x_admin_token.encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="Admin token required")
+
+
+def client_ip(request: Request) -> str:
+    if settings.trust_cf_header and request.headers.get("cf-connecting-ip"):
+        return request.headers["cf-connecting-ip"]
+    return request.client.host if request.client else "unknown"
+
+
+def _clamp(limit: int) -> int:
+    return max(1, min(limit, 200))
 
 
 # ---------------------------------------------------------------------------
@@ -100,12 +144,17 @@ async def dashboard() -> FileResponse:
 
 @app.get("/api/services")
 async def get_services() -> JSONResponse:
-    services = db.get_monitored_services()
+    # sdl_template carries env secrets: never serialise it.
+    services = [
+        {k: v for k, v in svc.items() if k != "sdl_template"}
+        for svc in db.get_monitored_services()
+    ]
     return JSONResponse({"services": services})
 
 
 @app.get("/api/health-checks")
 async def get_health_checks(service_id: int | None = None, limit: int = 50) -> JSONResponse:
+    limit = _clamp(limit)
     if service_id:
         checks = db.get_recent_health_checks(service_id, limit)
         return JSONResponse({"health_checks": {"_": checks}})
@@ -118,7 +167,7 @@ async def get_health_checks(service_id: int | None = None, limit: int = 50) -> J
 
 @app.get("/api/decisions")
 async def get_decisions(limit: int = 20) -> JSONResponse:
-    decisions = db.get_recent_decisions(limit)
+    decisions = db.get_recent_decisions(_clamp(limit))
     return JSONResponse({"decisions": decisions})
 
 
@@ -159,6 +208,8 @@ async def get_status() -> JSONResponse:
 
 @app.get("/api/events/stream")
 async def event_stream():
+    if bus.subscriber_count() >= MAX_SSE_CLIENTS:
+        raise HTTPException(status_code=503, detail="Too many viewers, try again shortly")
     queue = bus.subscribe()
 
     async def generate():
@@ -189,10 +240,9 @@ async def event_stream():
 # Kill service (close Akash deployment)
 # ---------------------------------------------------------------------------
 
-@app.post("/api/services/{service_name}/kill")
+@app.post("/api/services/{service_name}/kill", dependencies=[Depends(require_admin)])
 async def kill_service(service_name: str) -> JSONResponse:
-    services = db.get_monitored_services()
-    svc = next((s for s in services if s["name"] == service_name), None)
+    svc = db.get_monitored_service(service_name)
     if not svc:
         return JSONResponse({"error": f"Service '{service_name}' not found"}, status_code=404)
 
@@ -200,33 +250,77 @@ async def kill_service(service_name: str) -> JSONResponse:
     if not dseq:
         return JSONResponse({"error": f"Service '{service_name}' has no deployment to kill"}, status_code=400)
 
+    if await _close_service_deployment(service_name, dseq):
+        return JSONResponse({"status": "killed", "dseq": dseq, "service": service_name})
+    return JSONResponse({"status": "kill_failed", "dseq": dseq, "error": "Failed to close deployment"}, status_code=500)
+
+
+async def _close_service_deployment(service_name: str, dseq: str) -> bool:
     bus.emit("service_killed", {
         "service": service_name,
         "dseq": dseq,
-        "detail": f"User killed deployment DSEQ {dseq}",
+        "detail": f"Deployment DSEQ {dseq} killed on request",
     })
-
     from agent.recovery_engine import RecoveryEngine
     engine = RecoveryEngine()
     try:
-        success = await engine.close_deployment(dseq)
+        return await engine.close_deployment(dseq)
     finally:
         await engine.close()
 
-    if success:
-        return JSONResponse({"status": "killed", "dseq": dseq, "service": service_name})
-    else:
-        return JSONResponse({"status": "kill_failed", "dseq": dseq, "error": "Failed to close deployment"}, status_code=500)
+
+# ---------------------------------------------------------------------------
+# Public "Break it" button
+# ---------------------------------------------------------------------------
+
+@app.get("/api/chaos")
+async def chaos_state(request: Request) -> JSONResponse:
+    return JSONResponse({
+        **chaos.state(client_ip(request)),
+        "site_key": settings.turnstile_site_key,
+        "service": settings.demo_service_name,
+    })
+
+
+@app.get("/api/chaos/replay")
+async def chaos_replay() -> JSONResponse:
+    return JSONResponse(chaos.replay())
+
+
+@app.post("/api/chaos/break")
+async def chaos_break(request: Request) -> JSONResponse:
+    try:
+        token = str((await request.json()).get("turnstile_token", ""))
+    except Exception:
+        token = ""
+    ip = client_ip(request)
+    # Don't spend a Turnstile round trip when no run can start anyway.
+    current = chaos.state(ip)
+    if not current["available"]:
+        return JSONResponse(current, status_code=429)
+    if not await chaos.verify_turnstile(token, ip):
+        return JSONResponse({"available": False, "reason": "Human check failed, try again"}, status_code=403)
+
+    dseq, state = chaos.start(ip)
+    if not dseq:
+        return JSONResponse(state, status_code=429)
+
+    name = settings.demo_service_name
+    if not await _close_service_deployment(name, dseq):
+        chaos.finish(name, "kill_failed")
+        return JSONResponse({"available": False, "reason": "Could not close the deployment"}, status_code=502)
+    return JSONResponse({"status": "killed", "service": name})
 
 
 # ---------------------------------------------------------------------------
 # Simulate failure
 # ---------------------------------------------------------------------------
 
-@app.post("/api/services/{service_name}/simulate-failure")
+@app.post("/api/services/{service_name}/simulate-failure", dependencies=[Depends(require_admin)])
 async def simulate_failure(service_name: str) -> JSONResponse:
-    services = db.get_monitored_services()
-    svc = next((s for s in services if s["name"] == service_name), None)
+    if not settings.simulate_enabled:
+        raise HTTPException(status_code=404, detail="Simulation is disabled")
+    svc = db.get_monitored_service(service_name)
     if not svc:
         return JSONResponse({"error": f"Service '{service_name}' not found"}, status_code=404)
 

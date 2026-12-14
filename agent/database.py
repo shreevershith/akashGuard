@@ -82,6 +82,21 @@ def init_db() -> None:
                 updated_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS recovery_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                service_id INTEGER NOT NULL,
+                attempted_at REAL NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS chaos_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ip_hash TEXT NOT NULL,
+                started_at REAL NOT NULL,
+                finished_at REAL,
+                outcome TEXT,
+                events TEXT
+            );
+
             CREATE INDEX IF NOT EXISTS idx_health_service
                 ON health_checks(service_id, checked_at DESC);
 
@@ -157,6 +172,10 @@ def get_monitored_services() -> list[dict[str, Any]]:
             "SELECT * FROM services WHERE status != 'inactive' ORDER BY id",
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+def get_monitored_service(name: str) -> dict[str, Any] | None:
+    return next((s for s in get_monitored_services() if s["name"] == name), None)
 
 
 def update_service_status(service_id: int, status: str) -> None:
@@ -398,6 +417,65 @@ def get_recent_decisions(limit: int = 20) -> list[dict[str, Any]]:
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------------------
+# Spend guards and public demo runs (times are epoch seconds)
+# ---------------------------------------------------------------------------
+
+def record_recovery_attempt(service_id: int, at: float) -> None:
+    with _get_conn() as conn:
+        conn.execute(
+            "INSERT INTO recovery_attempts (service_id, attempted_at) VALUES (?, ?)",
+            (service_id, at),
+        )
+
+
+def count_recovery_attempts(since: float, service_id: int | None = None) -> int:
+    query = "SELECT COUNT(*) FROM recovery_attempts WHERE attempted_at > ?"
+    params: list[Any] = [since]
+    if service_id is not None:
+        query += " AND service_id = ?"
+        params.append(service_id)
+    with _get_conn() as conn:
+        return int(conn.execute(query, params).fetchone()[0])
+
+
+def add_chaos_run(ip_hash: str, started_at: float) -> int:
+    with _get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO chaos_runs (ip_hash, started_at) VALUES (?, ?)",
+            (ip_hash, started_at),
+        )
+        return int(cur.lastrowid or 0)
+
+
+def get_chaos_runs(since: float) -> list[dict[str, Any]]:
+    """Runs started after `since`, newest first, without their event logs."""
+    with _get_conn() as conn:
+        rows = conn.execute(
+            """SELECT id, ip_hash, started_at, finished_at, outcome
+               FROM chaos_runs WHERE started_at > ? ORDER BY started_at DESC""",
+            (since,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def finish_chaos_run(run_id: int, finished_at: float, outcome: str, events_json: str) -> None:
+    with _get_conn() as conn:
+        conn.execute(
+            "UPDATE chaos_runs SET finished_at = ?, outcome = ?, events = ? WHERE id = ?",
+            (finished_at, outcome, events_json, run_id),
+        )
+
+
+def get_last_successful_chaos_run() -> dict[str, Any] | None:
+    with _get_conn() as conn:
+        row = conn.execute(
+            """SELECT started_at, events FROM chaos_runs
+               WHERE outcome = 'success' ORDER BY started_at DESC LIMIT 1""",
+        ).fetchone()
+        return dict(row) if row else None
 
 
 # ---------------------------------------------------------------------------

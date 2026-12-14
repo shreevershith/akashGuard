@@ -52,23 +52,6 @@ class RecoveryEngine:
     async def close(self) -> None:
         await self._client.aclose()
 
-    def _emit_api(self, method: str, endpoint: str, purpose: str) -> None:
-        bus.emit("akash_api_call", {
-            "method": method,
-            "endpoint": endpoint,
-            "purpose": purpose,
-            "service": self._service_name,
-        })
-
-    def _emit_api_resp(self, method: str, endpoint: str, status_code: int, summary: str) -> None:
-        bus.emit("akash_api_response", {
-            "method": method,
-            "endpoint": endpoint,
-            "status_code": status_code,
-            "summary": summary,
-            "service": self._service_name,
-        })
-
     # ------------------------------------------------------------------
     # Low-level API wrappers
     # ------------------------------------------------------------------
@@ -141,27 +124,20 @@ class RecoveryEngine:
                     logger.info("close_deployment dseq=%s already closed, skipping", dseq)
                     return True
                 logger.warning("close_deployment dseq=%s got %s: %s", dseq, resp.status_code, body_text)
-                self._emit_api("DELETE", f"/v1/deployments/{dseq}", f"Closing deployment DSEQ {dseq}")
-                self._emit_api_resp("DELETE", f"/v1/deployments/{dseq}", resp.status_code, f"Failed: {resp.text[:200]}")
                 bus.emit("akash_close_old", {"service": self._service_name, "old_dseq": dseq, "status": f"failed: HTTP {resp.status_code}"})
                 return False
-            self._emit_api("DELETE", f"/v1/deployments/{dseq}", f"Closing deployment DSEQ {dseq}")
-            self._emit_api_resp("DELETE", f"/v1/deployments/{dseq}", resp.status_code, f"Deployment {dseq} closed")
             bus.emit("akash_close_old", {"service": self._service_name, "old_dseq": dseq, "status": "closed"})
             logger.info("closed deployment dseq=%s", dseq)
             return True
         except Exception as exc:
-            self._emit_api("DELETE", f"/v1/deployments/{dseq}", f"Closing deployment DSEQ {dseq}")
-            self._emit_api_resp("DELETE", f"/v1/deployments/{dseq}", 0, f"Failed: {exc}")
-            bus.emit("akash_close_old", {"service": self._service_name, "old_dseq": dseq, "status": f"failed: {exc}"})
+            bus.emit("akash_close_old", {"service": self._service_name, "old_dseq": dseq, "status": f"failed: {type(exc).__name__}"})
             logger.error("close_deployment dseq=%s failed: %s", dseq, exc)
             return False
 
-    async def create_deployment(self, sdl: str, deposit: float = 5.0) -> dict[str, Any] | None:
+    async def create_deployment(self, sdl: str) -> dict[str, Any] | None:
         """Create a new deployment from SDL; returns dseq, manifest, tx hash."""
-        self._emit_api("POST", "/v1/deployments", "Creating new deployment on Akash Network")
         try:
-            body = {"data": {"sdl": sdl, "deposit": deposit}}
+            body = {"data": {"sdl": sdl}}
             resp = await self._client.post("/deployments", json=body)
             logger.debug("POST /deployments status=%s", resp.status_code)
             resp.raise_for_status()
@@ -177,7 +153,6 @@ class RecoveryEngine:
                 else data.get("transactionHash")
             )
 
-            self._emit_api_resp("POST", "/v1/deployments", resp.status_code, f"Created DSEQ: {dseq}")
             bus.emit("akash_create_deploy", {
                 "service": self._service_name,
                 "new_dseq": str(dseq),
@@ -188,13 +163,11 @@ class RecoveryEngine:
                         dseq, tx_hash, len(manifest) if manifest else 0)
             return {"dseq": dseq, "transactionHash": tx_hash, "manifest": manifest}
         except Exception as exc:
-            self._emit_api_resp("POST", "/v1/deployments", 0, f"Failed: {exc}")
             logger.error("create_deployment failed: %s", exc)
             return None
 
     async def get_bids(self, dseq: str) -> list[dict[str, Any]]:
         """Fetch provider bids for a deployment."""
-        self._emit_api("GET", f"/v1/bids?dseq={dseq}", "Fetching provider bids")
         try:
             resp = await self._client.get("/bids", params={"dseq": dseq})
             logger.debug("GET /bids?dseq=%s status=%s", dseq, resp.status_code)
@@ -205,10 +178,8 @@ class RecoveryEngine:
             if isinstance(bids, dict):
                 bids = bids.get("bids", [])
             result = bids if isinstance(bids, list) else []
-            self._emit_api_resp("GET", f"/v1/bids?dseq={dseq}", resp.status_code, f"{len(result)} bids received")
             return result
         except Exception as exc:
-            self._emit_api_resp("GET", f"/v1/bids?dseq={dseq}", 0, f"Failed: {exc}")
             logger.error("get_bids dseq=%s failed: %s", dseq, exc)
             return []
 
@@ -219,7 +190,6 @@ class RecoveryEngine:
         retry_delay = settings.recovery_lease_retry_delay_seconds
         max_attempts = 3
         for attempt in range(1, max_attempts + 1):
-            self._emit_api("POST", "/v1/leases", f"Creating lease with provider {provider[:20]}... (attempt {attempt}/{max_attempts})")
             try:
                 body: dict[str, Any] = {
                     "manifest": manifest,
@@ -234,9 +204,7 @@ class RecoveryEngine:
                         logger.info("retrying create_lease in %ds...", retry_delay)
                         await asyncio.sleep(retry_delay)
                         continue
-                    self._emit_api_resp("POST", "/v1/leases", resp.status_code, f"Failed ({resp.status_code}): {resp.text[:300]}")
                     return False
-                self._emit_api_resp("POST", "/v1/leases", resp.status_code, f"Lease created DSEQ {dseq}")
                 bus.emit("akash_lease_created", {
                     "service": self._service_name,
                     "dseq": dseq,
@@ -252,7 +220,6 @@ class RecoveryEngine:
                 if attempt < max_attempts:
                     await asyncio.sleep(retry_delay)
                     continue
-                self._emit_api_resp("POST", "/v1/leases", 0, f"Failed: {exc}")
                 return False
         return False
     # --- High-level recovery (close old -> create -> bids -> lease -> poll URIs) ---
@@ -267,16 +234,18 @@ class RecoveryEngine:
     ) -> dict[str, Any]:
         self._service_name = service_name
         self._t0 = time.monotonic()
+        self._new_dseq: str | None = None
         try:
             result = await self._do_recover(service_id, sdl, old_dseq, decision_id)
-            result["total_time_seconds"] = round(time.monotonic() - self._t0, 1)
-            return result
         except Exception as exc:
-            error = f"recovery failed unexpectedly: {exc}"
-            logger.error("recover_service service_id=%s: %s", service_id, error)
-            r = _fail(error, old_dseq)
-            r["total_time_seconds"] = round(time.monotonic() - self._t0, 1)
-            return r
+            error = f"recovery failed unexpectedly: {type(exc).__name__}"
+            logger.error("recover_service service_id=%s: %s (%s)", service_id, error, exc)
+            result = _fail(error, old_dseq)
+        if not result["success"] and self._new_dseq:
+            logger.info("closing orphaned deployment dseq=%s after failed recovery", self._new_dseq)
+            await self.close_deployment(self._new_dseq)
+        result["total_time_seconds"] = round(time.monotonic() - self._t0, 1)
+        return result
 
     async def _do_recover(
         self,
@@ -303,6 +272,7 @@ class RecoveryEngine:
             return _fail(error, old_dseq)
 
         new_dseq = str(deploy_result["dseq"])
+        self._new_dseq = new_dseq
         manifest = deploy_result.get("manifest")
         logger.info("new deployment created dseq=%s", new_dseq)
 
@@ -392,8 +362,6 @@ class RecoveryEngine:
         if not lease_ok:
             _recent_failed_providers[provider] = time.monotonic()
             logger.info("provider %s added to recent_failed (deprioritized for %ds)", provider[:24], avoid_secs)
-            logger.info("cleaning up orphaned deployment dseq=%s after lease failure", new_dseq)
-            await self.close_deployment(new_dseq)
             error = f"create_lease failed for dseq={new_dseq} provider={provider}"
             logger.error(error)
             return _fail(error, old_dseq)
@@ -410,14 +378,11 @@ class RecoveryEngine:
             await asyncio.sleep(poll_interval)
             elapsed += poll_interval
 
-            self._emit_api("GET", f"/v1/deployments/{new_dseq}", f"Polling for URIs ({elapsed}s)")
             detail = await self.get_deployment(new_dseq)
             if not detail:
-                self._emit_api_resp("GET", f"/v1/deployments/{new_dseq}", 0, "Empty response")
                 bus.emit("recovery_progress", {"service": name, "step": "poll_uris", "detail": f"No URIs yet... ({elapsed}s elapsed)"})
                 continue
 
-            self._emit_api_resp("GET", f"/v1/deployments/{new_dseq}", 200, f"Checking URIs ({elapsed}s)")
 
             uris, found_provider = self._extract_uris(detail)
             if found_provider:

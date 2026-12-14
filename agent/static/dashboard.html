@@ -8,7 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -19,8 +20,8 @@
     --border: rgba(255,255,255,0.06);
     --border-hover: rgba(255,255,255,0.1);
     --text: #ffffff;
-    --text-secondary: #6b7280;
-    --text-muted: #4b5563;
+    --text-secondary: #9ca3af;
+    --text-muted: #7c8491;
     --accent: #22c55e;
     --purple: #6C5CE7;
     --blue: #3b82f6;
@@ -79,11 +80,9 @@
     letter-spacing: -0.02em;
   }
   .topbar-brand span { color: var(--green); }
-  .topbar-sub {
-    font-weight: 400;
-    color: var(--text-secondary);
-    margin-left: 6px;
-  }
+  .topbar-intro { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .source-link { font-size: 12px; font-weight: 600; color: var(--text); text-decoration: none; border: 1px solid var(--border-hover); border-radius: 6px; padding: 6px 12px; }
+  .source-link:hover { background: var(--surface-hover); }
   .topbar-right { display: flex; align-items: center; gap: 20px; }
 
   /* ─── Live Status Indicator (recording-style) ─── */
@@ -311,10 +310,6 @@
     overflow: hidden;
   }
 
-  .svc-actions {
-    display: flex;
-    gap: 8px;
-  }
   .btn {
     flex: 1;
     padding: 8px 12px;
@@ -348,46 +343,19 @@
     border-color: rgba(245,158,11,0.4);
   }
 
-  /* Quick stats row */
-  .quick-stats {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 8px;
-    margin-top: 16px;
-  }
-  .quick-stat {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px 10px;
-    text-align: center;
-  }
-  .quick-stat-value {
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-  }
-  .quick-stat-label {
-    font-size: 9px;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-secondary);
-    margin-top: 2px;
-  }
-
   /* ─── Center Column ─── */
   .col-center {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow-y: auto;
   }
+  .col-center > * { flex-shrink: 0; }
   .col-center-header {
     padding: 20px 24px 0;
   }
   .log-container {
-    flex: 1;
+    flex: 1 0 420px;
+    max-height: 70vh;
     overflow-y: auto;
     padding: 8px 24px 24px;
     position: relative;
@@ -601,13 +569,14 @@
   }
   .evt-svc-healthy .evt-label { color: var(--green); font-size: 12px; }
 
-  /* Agent Pipeline - live status card */
+  /* Agent Pipeline - live status strip */
   .agent-pipeline {
     margin-top: 16px;
-    padding: 14px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface);
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
   }
   .agent-pipeline-title {
     font-size: 10px;
@@ -615,7 +584,7 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--text-secondary);
-    margin-bottom: 10px;
+    grid-column: 1 / -1;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -628,18 +597,20 @@
   }
   .pipeline-step {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
+    text-align: center;
+    gap: 6px;
     padding: 6px 0;
     position: relative;
   }
   .pipeline-step:not(:last-child)::after {
     content: '';
     position: absolute;
-    left: 7px;
-    top: 26px;
-    width: 1px;
-    height: calc(100% - 14px);
+    left: calc(50% + 12px);
+    top: 13px;
+    width: calc(100% - 16px);
+    height: 1px;
     background: var(--border);
   }
   .pipeline-dot {
@@ -677,12 +648,9 @@
     0%, 100% { opacity: 1; }
     50% { opacity: 0.3; }
   }
-  .pipeline-info {
-    flex: 1;
-    min-width: 0;
-  }
+  .pipeline-info { min-width: 0; max-width: 100%; }
   .pipeline-label {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-secondary);
     transition: color 0.3s ease;
@@ -693,9 +661,6 @@
   .pipeline-detail {
     font-size: 10px;
     color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     margin-top: 1px;
   }
 
@@ -783,71 +748,6 @@
     font-size: 13px;
   }
 
-  /* Confirm modal */
-  .modal-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.6);
-    backdrop-filter: blur(8px);
-    z-index: 100;
-    align-items: center;
-    justify-content: center;
-  }
-  .modal-overlay.visible { display: flex; }
-  .modal-box {
-    background: #111;
-    border: 1px solid var(--border-hover);
-    border-radius: 16px;
-    padding: 28px 32px;
-    max-width: 400px;
-    width: 90%;
-    animation: slideIn 0.2s ease-out;
-  }
-  .modal-title {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--red);
-    margin-bottom: 10px;
-  }
-  .modal-body {
-    font-size: 13px;
-    color: var(--text-secondary);
-    line-height: 1.6;
-    margin-bottom: 24px;
-  }
-  .modal-body strong { color: var(--text); }
-  .modal-actions {
-    display: flex;
-    gap: 10px;
-    justify-content: flex-end;
-  }
-  .modal-btn {
-    padding: 8px 20px;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font);
-    border: 1px solid;
-    transition: all 0.15s;
-  }
-  .modal-btn:hover { transform: translateY(-1px); }
-  .modal-btn-cancel {
-    background: transparent;
-    border-color: var(--border-hover);
-    color: var(--text-secondary);
-  }
-  .modal-btn-cancel:hover { background: var(--surface-hover); }
-  .modal-btn-kill {
-    background: rgba(239,68,68,0.1);
-    border-color: rgba(239,68,68,0.2);
-    color: var(--red);
-  }
-  .modal-btn-kill:hover {
-    background: rgba(239,68,68,0.2);
-  }
-
   /* AI → Akash Console tag */
   .ai-akash-tag {
     display: inline-block;
@@ -875,84 +775,43 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* ─── Hero Card ─── */
+  /* ─── Stats row ─── */
   .hero-card {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 16px;
-    padding: 28px 32px;
-    margin: 20px 24px 0;
+    padding: 16px 24px;
+    margin: 16px 24px 0;
   }
-  .hero-main {
-    margin-bottom: 24px;
-  }
-  .hero-label {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-secondary);
-    margin-bottom: 8px;
-  }
-  .hero-number-row {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-  .hero-number {
-    font-size: 48px;
-    font-weight: 700;
-    color: #ffffff;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-  }
-  .hero-badge {
-    padding: 4px 14px;
-    border-radius: 9999px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    background: rgba(34,197,94,0.1);
-    color: var(--green);
-    border: 1px solid rgba(34,197,94,0.2);
-  }
-  .hero-badge.incident {
-    background: rgba(239,68,68,0.1);
-    color: var(--red);
-    border-color: rgba(239,68,68,0.2);
-  }
-  .hero-stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
-    padding-top: 20px;
-    border-top: 1px solid var(--border);
-  }
-  .hero-stat {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .hero-stat-value {
-    font-size: 20px;
-    font-weight: 600;
-    color: #ffffff;
-    font-variant-numeric: tabular-nums;
-  }
-  .hero-stat-label {
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--text-secondary);
-  }
-  .hero-sparkline {
-    margin-top: 16px;
-    height: 40px;
-  }
-  .hero-sparkline canvas {
-    width: 100%;
-    height: 40px;
+  .hero-stat { display: flex; flex-direction: column; gap: 4px; }
+  .hero-stat-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hero-stat-label { font-size: 11px; color: var(--text-secondary); }
+
+  /* ─── Public demo panel ─── */
+  .chaos-card { margin: 20px 24px 0; padding: 20px 24px; border: 1px solid rgba(239,68,68,0.25); border-radius: 16px; background: var(--surface); }
+  .chaos-title { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+  .chaos-text { font-size: 12px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 14px; }
+  .chaos-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .chaos-actions .btn { flex: 0 0 auto; padding: 10px 20px; font-size: 11px; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .chaos-status { font-size: 12px; color: var(--orange); margin-top: 10px; font-family: var(--mono); }
+  .replay-banner { display: none; margin-top: 10px; font-size: 12px; font-weight: 600; color: var(--blue); }
+
+  @media (max-width: 1000px) {
+    body { height: auto; overflow: auto; }
+    .topbar { height: auto; padding: 12px 16px; flex-wrap: wrap; gap: 10px; }
+    .layout { display: flex; flex-direction: column; height: auto; }
+    .col-center { order: -1; }
+    .col-left, .col-right { border: none; }
+    .log-container { max-height: 60vh; }
+    .hero-card { grid-template-columns: 1fr 1fr; }
+    .agent-pipeline { display: block; }
+    .pipeline-step { flex-direction: row; text-align: left; gap: 10px; }
+    .pipeline-step:not(:last-child)::after { left: 7px; top: 26px; width: 1px; height: calc(100% - 14px); }
+    .clock { display: none; }
   }
 </style>
 </head>
@@ -963,9 +822,11 @@
     <div class="shield-icon">&#128737;</div>
     <div>
       <span class="topbar-brand">Akash<span>Guard</span></span>
+      <div class="topbar-intro">An AI agent that watches an app on Akash Network and redeploys it by itself when it fails.</div>
     </div>
   </div>
   <div class="topbar-right">
+    <a class="source-link" href="https://github.com/shreevershith/akashGuard" target="_blank" rel="noopener noreferrer">GitHub</a>
     <div class="live-indicator" id="liveIndicator">
       <span class="live-dot" id="liveDot"></span>
       <span class="live-text" id="liveText">Connecting</span>
@@ -986,78 +847,81 @@
   <div class="col-left">
     <div class="col-title">Services</div>
     <div id="services"><div class="empty-state">Loading...</div></div>
-    <div id="quickStats"></div>
-    <div class="agent-pipeline" id="agentPipeline">
-      <div class="agent-pipeline-title"><span class="live-dot"></span> Agent Pipeline</div>
-      <div class="pipeline-step step-active" id="pStep0">
-        <div class="pipeline-dot active" id="pDot0"></div>
-        <div class="pipeline-info">
-          <div class="pipeline-label">Ping</div>
-          <div class="pipeline-detail" id="pDetail0">Waiting...</div>
-        </div>
-      </div>
-      <div class="pipeline-step" id="pStep1">
-        <div class="pipeline-dot idle" id="pDot1"></div>
-        <div class="pipeline-info">
-          <div class="pipeline-label">Failures</div>
-          <div class="pipeline-detail" id="pDetail1">0 / 3</div>
-        </div>
-      </div>
-      <div class="pipeline-step" id="pStep2">
-        <div class="pipeline-dot idle" id="pDot2"></div>
-        <div class="pipeline-info">
-          <div class="pipeline-label">AI Diagnosis</div>
-          <div class="pipeline-detail" id="pDetail2">Idle</div>
-        </div>
-      </div>
-      <div class="pipeline-step" id="pStep3">
-        <div class="pipeline-dot idle" id="pDot3"></div>
-        <div class="pipeline-info">
-          <div class="pipeline-label">Recovery</div>
-          <div class="pipeline-detail" id="pDetail3">Idle</div>
-        </div>
-      </div>
-      <div class="pipeline-step" id="pStep4">
-        <div class="pipeline-dot idle" id="pDot4"></div>
-        <div class="pipeline-info">
-          <div class="pipeline-label">Result</div>
-          <div class="pipeline-detail" id="pDetail4">--</div>
-        </div>
-      </div>
-    </div>
-    <div class="powered">Powered by<br><strong>AkashML + Akash Network</strong></div>
+    <div class="powered">Powered by<br><strong>Groq + Akash Network</strong></div>
   </div>
 
   <!-- CENTER: Activity Log -->
   <div class="col-center">
+    <div class="chaos-card">
+      <div class="chaos-title">Break it yourself</div>
+      <div class="chaos-text">This closes a real deployment on Akash Network. The agent notices, asks an LLM what went wrong, and redeploys to a new provider on its own. It takes 1&ndash;3 minutes.</div>
+      <div id="turnstileBox"></div>
+      <div class="chaos-actions">
+        <button type="button" class="btn btn-kill" id="breakBtn" disabled>Break it</button>
+        <button type="button" class="btn btn-sim" id="replayBtn" hidden>Watch last recovery</button>
+      </div>
+      <div class="chaos-status" id="chaosStatus">Checking...</div>
+      <div class="replay-banner" id="replayBanner">REPLAY of an earlier recovery, not happening now</div>
+      <div class="agent-pipeline" id="agentPipeline">
+        <div class="agent-pipeline-title"><span class="live-dot"></span> Agent Pipeline</div>
+        <div class="pipeline-step step-active" id="pStep0">
+          <div class="pipeline-dot active" id="pDot0"></div>
+          <div class="pipeline-info">
+            <div class="pipeline-label">Ping</div>
+            <div class="pipeline-detail" id="pDetail0">Waiting...</div>
+          </div>
+        </div>
+        <div class="pipeline-step" id="pStep1">
+          <div class="pipeline-dot idle" id="pDot1"></div>
+          <div class="pipeline-info">
+            <div class="pipeline-label">Failures</div>
+            <div class="pipeline-detail" id="pDetail1">0 / 3</div>
+          </div>
+        </div>
+        <div class="pipeline-step" id="pStep2">
+          <div class="pipeline-dot idle" id="pDot2"></div>
+          <div class="pipeline-info">
+            <div class="pipeline-label">AI Diagnosis</div>
+            <div class="pipeline-detail" id="pDetail2">Idle</div>
+          </div>
+        </div>
+        <div class="pipeline-step" id="pStep3">
+          <div class="pipeline-dot idle" id="pDot3"></div>
+          <div class="pipeline-info">
+            <div class="pipeline-label">Recovery</div>
+            <div class="pipeline-detail" id="pDetail3">Idle</div>
+          </div>
+        </div>
+        <div class="pipeline-step" id="pStep4">
+          <div class="pipeline-dot idle" id="pDot4"></div>
+          <div class="pipeline-info">
+            <div class="pipeline-label">Result</div>
+            <div class="pipeline-detail" id="pDetail4">--</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="hero-card" id="heroCard">
-      <div class="hero-main">
-        <div class="hero-label">System Uptime</div>
-        <div class="hero-number-row">
-          <span class="hero-number" id="heroUptime">--</span>
-          <span class="hero-badge" id="heroBadge">ALL OK</span>
-        </div>
+      <div class="hero-stat">
+        <span class="hero-stat-label">System Uptime</span>
+        <span class="hero-stat-value" id="heroUptime">--</span>
       </div>
-      <div class="hero-stats">
-        <div class="hero-stat">
-          <span class="hero-stat-value" id="heroRecoveries">0</span>
-          <span class="hero-stat-label">Recoveries</span>
-        </div>
-        <div class="hero-stat">
-          <span class="hero-stat-value" id="heroAvgRecovery">-</span>
-          <span class="hero-stat-label">Avg Recovery</span>
-        </div>
-        <div class="hero-stat">
-          <span class="hero-stat-value" id="heroTotalChecks">0</span>
-          <span class="hero-stat-label">Total Checks</span>
-        </div>
-        <div class="hero-stat">
-          <span class="hero-stat-value" id="heroActiveServices">0</span>
-          <span class="hero-stat-label">Active Services</span>
-        </div>
+      <div class="hero-stat">
+        <span class="hero-stat-label">Successful Recoveries</span>
+        <span class="hero-stat-value" id="heroRecoveries">0</span>
       </div>
-      <div class="hero-sparkline">
-        <canvas id="heroSparkline" height="40"></canvas>
+      <div class="hero-stat">
+        <span class="hero-stat-label">Avg Recovery</span>
+        <span class="hero-stat-value" id="heroAvgRecovery">-</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-label">Failed Checks</span>
+        <span class="hero-stat-value" id="heroIncidents">0</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-label">Health Checks</span>
+        <span class="hero-stat-value" id="heroTotalChecks">0</span>
       </div>
     </div>
     <div class="col-center-header">
@@ -1104,28 +968,6 @@
     </div>
 
     <div class="info-card">
-      <div class="info-card-title">Recovery Stats</div>
-      <div id="agentStatsPanel">
-        <div class="info-row">
-          <span class="info-row-label">Uptime Rate</span>
-          <span class="info-row-value" id="statUptime" style="color:var(--green)">-</span>
-        </div>
-        <div class="info-row">
-          <span class="info-row-label">Incidents</span>
-          <span class="info-row-value" id="statFailures" style="color:var(--red)">0</span>
-        </div>
-        <div class="info-row">
-          <span class="info-row-label">Recoveries</span>
-          <span class="info-row-value" id="statRecoveries">-</span>
-        </div>
-        <div class="info-row">
-          <span class="info-row-label">Avg Recovery Time</span>
-          <span class="info-row-value" id="statAvgRecov">-</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="info-card">
       <div class="info-card-title">Recent Decisions</div>
       <div id="recentDecisions">
         <div class="empty-state" style="padding:16px 0;font-size:11px;">No decisions yet</div>
@@ -1133,17 +975,6 @@
     </div>
   </div>
 
-</div>
-
-<div class="modal-overlay" id="killModal">
-  <div class="modal-box">
-    <div class="modal-title">Kill Service</div>
-    <div class="modal-body">This will close the Akash deployment for <strong id="killModalName">-</strong>. The agent will detect the failure and attempt auto-recovery.</div>
-    <div class="modal-actions">
-      <button class="modal-btn modal-btn-cancel" onclick="closeKillModal()">Cancel</button>
-      <button class="modal-btn modal-btn-kill" id="killModalConfirm">Kill</button>
-    </div>
-  </div>
 </div>
 
 <script>
@@ -1154,7 +985,6 @@ let sseConnected = false;
 let charts = {};
 let missedEvents = 0;
 let eventCounter = 0;
-let globalStatus = 'ok'; // 'ok' | 'down' | 'recovering'
 
 // Pipeline live state
 let pipelineThreshold = 3;
@@ -1251,7 +1081,6 @@ function handlePipelineEvent(type, data, isReplay) {
 
 const $log = document.getElementById('log');
 const $services = document.getElementById('services');
-const $quickStats = document.getElementById('quickStats');
 const $clock = document.getElementById('clock');
 const $sseDot = document.getElementById('sseDot');
 const $sseLabel = document.getElementById('sseLabel');
@@ -1264,6 +1093,13 @@ function tickClock() {
 tickClock(); setInterval(tickClock, 1000);
 
 // ───── Helpers ─────
+function esc(v) {
+  if (typeof v === 'string') return v.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if (Array.isArray(v)) return v.map(esc);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, esc(x)]));
+  return v;
+}
+
 function timeAgo(ts) {
   if (!ts) return 'never';
   const d = new Date(ts * 1000);
@@ -1340,8 +1176,8 @@ function jumpToBottom() {
 
 // ───── Event rendering ─────
 function renderEvent(evt) {
-  const t = evt.type;
-  const d = evt.data || {};
+  const t = esc(evt.type);
+  const d = esc(evt.data || {});
   const ts = evt.timestamp;
   const timeStr = timeAgo(ts);
   const svc = d.service || '';
@@ -1420,14 +1256,6 @@ function renderEvent(evt) {
 
     case 'llm_decision':
       // Hidden — redundant with llm_response card which shows full diagnosis + action
-      return '';
-
-    case 'akash_api_call':
-      // Hide low-level HTTP calls — milestones shown via dedicated events
-      return '';
-
-    case 'akash_api_response':
-      // Hide low-level HTTP responses — results shown via milestone events
       return '';
 
     case 'akash_close_old':
@@ -1560,7 +1388,6 @@ function updateLiveIndicator(status) {
   } else {
     $txt.textContent = 'All OK';
   }
-  globalStatus = status;
 }
 
 function updateLiveFromServices(svcs) {
@@ -1615,7 +1442,7 @@ function renderServices(svcs) {
     $services.innerHTML = '<div class="empty-state">No services monitored</div>';
     return;
   }
-  $services.innerHTML = svcs.map(s => {
+  $services.innerHTML = esc(svcs).map(s => {
     const st = (s.status || 'unknown').toLowerCase();
     const failures = s.consecutive_failures || 0;
     const cardClass = st === 'recovering' ? 'svc-card recovering' : 'svc-card';
@@ -1652,9 +1479,6 @@ function renderServices(svcs) {
       </div>
       <div class="svc-chart-wrap">
         <canvas id="chart-${s.name}" width="260" height="50"></canvas>
-      </div>
-      <div class="svc-actions">
-        <button class="btn btn-kill" onclick="killService('${s.name}')">Kill Service</button>
       </div>
     </div>`;
   }).join('');
@@ -1694,51 +1518,6 @@ async function fetchMiniChart(name, id, canvas) {
   } catch(e) {}
 }
 
-// ───── Hero Sparkline ─────
-let heroChart = null;
-function updateHeroSparkline(stats) {
-  const canvas = document.getElementById('heroSparkline');
-  if (!canvas) return;
-  // Build sparkline from recent health check data
-  fetch('/api/health-checks?limit=30').then(r => r.json()).then(d => {
-    const allChecks = d.health_checks || {};
-    // Flatten all service checks into time-ordered points
-    let points = [];
-    Object.values(allChecks).forEach(checks => {
-      checks.forEach(c => {
-        points.push({ t: new Date(c.checked_at).getTime(), healthy: c.is_healthy ? 1 : 0 });
-      });
-    });
-    points.sort((a, b) => a.t - b.t);
-    // Take last 30 points, show rolling healthy %
-    const last = points.slice(-30);
-    if (last.length < 2) return;
-    const data = last.map((_, i) => {
-      const window = last.slice(0, i + 1);
-      return (window.filter(p => p.healthy).length / window.length) * 100;
-    });
-    if (heroChart) heroChart.destroy();
-    heroChart = new Chart(canvas, {
-      type: 'line',
-      data: {
-        labels: data.map((_, i) => i),
-        datasets: [{
-          data,
-          borderColor: 'rgba(34,197,94,0.6)',
-          backgroundColor: 'rgba(34,197,94,0.05)',
-          fill: true, tension: 0.4, pointRadius: 0, borderWidth: 1.5,
-        }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        scales: { x: { display: false }, y: { display: false, min: 0, max: 100 } },
-        plugins: { legend: { display: false } },
-        animation: false,
-      }
-    });
-  }).catch(() => {});
-}
-
 // ───── Stats + Services refresh ─────
 // Pass (status, stats) to use pre-fetched data and avoid duplicate requests
 async function fetchStats(overrideStatus, overrideStats) {
@@ -1750,24 +1529,6 @@ async function fetchStats(overrideStatus, overrideStats) {
       if (str == null) str = await stRes.json();
     }
 
-    // Quick stats in left column
-    $quickStats.innerHTML = `
-      <div class="quick-stats">
-        <div class="quick-stat">
-          <div class="quick-stat-value">${str.total_recoveries_attempted || 0}</div>
-          <div class="quick-stat-label">Recoveries</div>
-        </div>
-        <div class="quick-stat">
-          <div class="quick-stat-value">${str.avg_recovery_time_seconds ? str.avg_recovery_time_seconds + 's' : 'N/A'}</div>
-          <div class="quick-stat-label">Avg Recovery</div>
-        </div>
-        <div class="quick-stat">
-          <div class="quick-stat-value">${str.total_health_checks || 0}</div>
-          <div class="quick-stat-label">Checks</div>
-        </div>
-      </div>
-    `;
-
     renderServices(sr.services);
     updateLiveFromServices(sr.services);
 
@@ -1778,7 +1539,6 @@ async function fetchStats(overrideStatus, overrideStats) {
 
     // Hero card
     const $heroUptime = document.getElementById('heroUptime');
-    const $heroBadge = document.getElementById('heroBadge');
     if ($heroUptime) {
       const hChecks = str.total_health_checks || 0;
       const hFailures = str.total_failures_detected || 0;
@@ -1788,22 +1548,15 @@ async function fetchStats(overrideStatus, overrideStats) {
         $heroUptime.textContent = '100%';
       }
     }
-    if ($heroBadge) {
-      const hasIncident = globalStatus === 'down' || globalStatus === 'recovering';
-      $heroBadge.textContent = hasIncident ? 'INCIDENT ACTIVE' : 'ALL OK';
-      $heroBadge.className = 'hero-badge' + (hasIncident ? ' incident' : '');
-    }
     const $heroRecov = document.getElementById('heroRecoveries');
-    if ($heroRecov) $heroRecov.textContent = str.total_recoveries_attempted || 0;
+    if ($heroRecov) $heroRecov.textContent = str.total_recoveries_attempted
+      ? (str.total_recoveries_succeeded || 0) + ' / ' + str.total_recoveries_attempted : 0;
     const $heroAvg = document.getElementById('heroAvgRecovery');
     if ($heroAvg) $heroAvg.textContent = str.avg_recovery_time_seconds ? str.avg_recovery_time_seconds + 's' : 'N/A';
     const $heroChecks = document.getElementById('heroTotalChecks');
     if ($heroChecks) $heroChecks.textContent = str.total_health_checks || 0;
-    const $heroSvc = document.getElementById('heroActiveServices');
-    if ($heroSvc) $heroSvc.textContent = str.services_count || 0;
-
-    // Hero sparkline
-    updateHeroSparkline(str);
+    const $heroIncidents = document.getElementById('heroIncidents');
+    if ($heroIncidents) $heroIncidents.textContent = str.total_failures_detected || 0;
 
     // Right column: Agent Info
     const $agentStatus = document.getElementById('agentStatus');
@@ -1821,33 +1574,12 @@ async function fetchStats(overrideStatus, overrideStats) {
       $agentSvcCount.textContent = str.services_count || 0;
     }
 
-    // Right column: Recovery Stats
-    const $statUptime = document.getElementById('statUptime');
-    if ($statUptime) {
-      const checks = str.total_health_checks || 0;
-      const failures = str.total_failures_detected || 0;
-      const attempted = str.total_recoveries_attempted || 0;
-      const succeeded = str.total_recoveries_succeeded || 0;
-      // Uptime = (checks - failures) / checks * 100
-      if (checks > 0) {
-        const uptime = ((checks - failures) / checks * 100).toFixed(1);
-        $statUptime.textContent = uptime + '%';
-        $statUptime.style.color = uptime >= 99 ? 'var(--green)' : uptime >= 95 ? 'var(--orange)' : 'var(--red)';
-      } else {
-        $statUptime.textContent = '-';
-      }
-      document.getElementById('statFailures').textContent = failures;
-      document.getElementById('statRecoveries').textContent = attempted > 0 ? succeeded + '/' + attempted + ' successful' : '0';
-      document.getElementById('statRecoveries').style.color = succeeded === attempted && attempted > 0 ? 'var(--green)' : attempted > 0 ? 'var(--orange)' : 'var(--text)';
-      document.getElementById('statAvgRecov').textContent = str.avg_recovery_time_seconds ? str.avg_recovery_time_seconds + 's' : 'N/A';
-    }
-
     // Right column: Recent Decisions
     try {
       const dr = await fetch('/api/decisions?limit=5').then(r => r.json());
       const $dec = document.getElementById('recentDecisions');
       if ($dec && dr.decisions && dr.decisions.length) {
-        $dec.innerHTML = dr.decisions.map(d => {
+        $dec.innerHTML = esc(dr.decisions).map(d => {
           const action = d.action_taken || 'unknown';
           const actionClass = action === 'redeploy' ? 'action-redeploy' : (action === 'wait' ? 'action-wait' : 'action-monitor');
           return `<div class="decision-item">
@@ -1865,36 +1597,109 @@ async function fetchStats(overrideStatus, overrideStats) {
   } catch(e) { console.error('fetchStats', e); }
 }
 
-// ───── Kill / Simulate ─────
-function killService(name) {
-  const $modal = document.getElementById('killModal');
-  document.getElementById('killModalName').textContent = name;
-  $modal.classList.add('visible');
-  const $btn = document.getElementById('killModalConfirm');
-  // Replace onclick to avoid stacking listeners
-  $btn.onclick = async () => {
-    closeKillModal();
-    updateLiveIndicator('down');
-    clearEmptyState();
-    try {
-      const r = await fetch('/api/services/' + encodeURIComponent(name) + '/kill', { method: 'POST' });
-      const d = await r.json();
-      console.log('Kill result:', d);
-      fetchStats();
-    } catch(e) { console.error('kill failed', e); }
-  };
+// ───── Public demo: Break it + replay ─────
+let chaos = null;
+let turnstileId = null;
+let turnstileToken = '';
+let replaying = false;
+let replayRun = 0;  // lets a restarted replay retire the loop before it
+let lastReplay = [];
+
+function formatWait(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? h + 'h ' + m + 'm' : m + 'm ' + String(s).padStart(2, '0') + 's';
 }
 
-function closeKillModal() {
-  document.getElementById('killModal').classList.remove('visible');
+function renderChaos() {
+  if (!chaos) return;
+  const wait = chaos.retry_after ? ' Ready in ' + formatWait(chaos.retry_after) + '.' : '';
+  document.getElementById('chaosStatus').textContent = chaos.available
+    ? chaos.runs_left_today + ' live runs left today'
+    : chaos.reason + '.' + wait;
+  document.getElementById('breakBtn').disabled = !(chaos.available && turnstileToken);
+  if (chaos.available && turnstileId === null && window.turnstile) {
+    turnstileId = turnstile.render('#turnstileBox', {
+      sitekey: chaos.site_key,
+      theme: 'dark',
+      callback: token => { turnstileToken = token; renderChaos(); },
+      'expired-callback': () => { turnstileToken = ''; renderChaos(); },
+    });
+  }
 }
 
-async function simulateFailure(name) {
+async function loadChaos() {
+  if (document.hidden && chaos) return;
   try {
-    const r = await fetch('/api/services/' + encodeURIComponent(name) + '/simulate-failure', { method: 'POST' });
+    const wasRunning = chaos && chaos.running;
+    chaos = await fetch('/api/chaos').then(r => r.json());
+    if (chaos.running && replaying) stopReplay();
+    if (wasRunning && !chaos.running) await loadReplay();
+    renderChaos();
+  } catch (e) { console.error('loadChaos', e); }
+}
+
+async function breakIt() {
+  const token = turnstileToken;
+  turnstileToken = '';
+  renderChaos();
+  stopReplay();
+  try {
+    const r = await fetch('/api/chaos/break', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turnstile_token: token }),
+    });
     const d = await r.json();
-    console.log('Simulate result:', d);
-  } catch(e) { console.error('simulate failed', e); }
+    if (!r.ok) alert(d.reason || d.detail || 'Could not start a run');
+  } catch (e) { console.error('break failed', e); }
+  if (turnstileId !== null) turnstile.reset(turnstileId);
+  await loadChaos();
+}
+
+function stopReplay() {
+  if (!replaying) return;
+  replaying = false;
+  document.getElementById('replayBanner').style.display = 'none';
+  resetPipeline(false);
+  refreshData(true);
+}
+
+async function playReplay() {
+  if (replaying || !lastReplay.length) return;
+  replaying = true;
+  const run = ++replayRun;
+  document.getElementById('replayBanner').style.display = 'block';
+  syncEventLog([]);
+  resetPipeline(false);
+  for (const evt of lastReplay) {
+    if (!replaying || run !== replayRun) return;
+    const html = renderEvent(evt);
+    handlePipelineEvent(evt.type, evt.data || {}, true);
+    if (!html) continue;
+    clearEmptyState();
+    $log.insertAdjacentHTML('beforeend', html);
+    scrollToBottom();
+    await new Promise(done => setTimeout(done, 1200));
+  }
+}
+
+async function loadReplay() {
+  try {
+    lastReplay = (await fetch('/api/chaos/replay').then(r => r.json())).events || [];
+  } catch (e) { console.error('replay', e); }
+  document.getElementById('replayBtn').hidden = !lastReplay.length;
+}
+
+async function initChaos() {
+  document.getElementById('breakBtn').addEventListener('click', breakIt);
+  document.getElementById('replayBtn').addEventListener('click', () => { stopReplay(); playReplay(); });
+  await loadChaos();
+  await loadReplay();
+  if (chaos && !chaos.running) playReplay();
+  setInterval(loadChaos, 5000);
+  setInterval(() => {
+    if (chaos && chaos.retry_after > 0) { chaos.retry_after--; renderChaos(); }
+  }, 1000);
 }
 
 // ───── SSE Connection ─────
@@ -1916,7 +1721,7 @@ function connectSSE() {
   const types = [
     'health_check','health_streak','service_down','service_healthy',
     'diagnosis_start','llm_request','llm_response','diagnosis','llm_decision',
-    'akash_api_call','akash_api_response','akash_close_old','akash_create_deploy',
+    'akash_close_old','akash_create_deploy',
     'akash_bids_received','akash_bid_selected','akash_lease_created','akash_uri_ready',
     'telegram_sent','recovery_start','recovery_progress','recovery_complete',
     'recovery_done','recovery_failed','recovery_fail','recovery_skipped','service_killed','heartbeat'
@@ -1926,13 +1731,11 @@ function connectSSE() {
     es.addEventListener(t, (e) => {
       try {
         const evt = JSON.parse(e.data);
+        if (replaying) return;
         addEvent(evt);
         // Update live pipeline card
         handlePipelineEvent(t, evt.data || {});
         // Refresh service cards on important events
-        if (t === 'health_check' && evt.data && evt.data.status === 'healthy') {
-          fetchStats();
-        }
         if (['recovery_complete','recovery_done','recovery_failed','recovery_fail','recovery_skipped','service_healthy','service_down','health_check'].includes(t)) {
           fetchStats();
         }
@@ -1961,6 +1764,7 @@ function syncEventLog(events) {
 
 // Full dashboard sync: services, pipeline, event log, stats, hero, charts. Optional silent=true for auto-refresh.
 async function refreshData(silent) {
+  if (replaying) return;
   const btn = document.getElementById('refreshBtn');
   if (btn && !silent) { btn.disabled = true; btn.classList.add('spinning'); }
   try {
@@ -1969,8 +1773,6 @@ async function refreshData(silent) {
     const str = await statsRes.json();
     pipelineThreshold = str.failure_threshold ?? d.failure_threshold ?? 3;
     const events = d.recent_events || [];
-    renderServices(d.services || []);
-    updateLiveFromServices(d.services || []);
     hydratePipelineFromEvents(events, pipelineThreshold);
     syncEventLog(events);
     await fetchStats(d, str);
@@ -1985,6 +1787,7 @@ async function init() {
   document.getElementById('refreshBtn')?.addEventListener('click', () => refreshData(false));
   // Auto-update entire dashboard every 15s so everything stays in sync without manual refresh
   setInterval(() => refreshData(true), 15000);
+  await initChaos();
 }
 
 init();

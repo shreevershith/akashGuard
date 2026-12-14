@@ -60,6 +60,33 @@ class Settings(BaseSettings):
     # --- Agent ---
     agent_auto_monitor: bool = False  # When False, only dashboard/SSE; no monitoring loop
 
+    # --- Spend guards ---
+    recovery_enabled: bool = True  # Kill switch: False means diagnose only, never deploy
+    max_redeploys_per_day: int = 10  # Rolling 24h, all services
+    max_redeploys_per_service_per_day: int = 8
+    recovery_failure_cooldown_seconds: int = 300  # Back-off after a failed or skipped recovery
+
+    # --- Access control ---
+    admin_token: str = ""  # Empty = admin routes disabled
+    simulate_enabled: bool = False
+    enable_docs: bool = False
+    trust_cf_header: bool = False  # Only True when the app is reachable solely through Cloudflare
+
+    # --- Demo service (registered on first start) ---
+    demo_service_name: str = "chatbot"
+    demo_sdl_path: str = ""
+    demo_health_url: str = ""
+    demo_dseq: str = ""
+
+    # --- Public "Break it" button ---
+    chaos_enabled: bool = False
+    chaos_cooldown_seconds: int = 1800
+    chaos_per_ip_per_day: int = 1
+    chaos_per_day: int = 6
+    chaos_max_run_seconds: int = 900
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
+
     # --- Auto-discovery ---
     auto_discover_deployments: bool = False
     auto_discover_interval_seconds: int = 30  # Min seconds between syncs with Akash Console

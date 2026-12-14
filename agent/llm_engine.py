@@ -170,12 +170,11 @@ class DiagnosisEngine:
                 "diagnosis": SAFE_FALLBACK["diagnosis"],
                 "confidence": 0.0,
                 "recommended_action": "wait",
-                "reasoning": f"LLM call failed: {exc}",
+                "reasoning": f"LLM call failed: {type(exc).__name__}",
                 # "model": settings.akashml_model,
                 "model": self._diagnosis_model,
                 "tokens_used": None,
                 "response_time_ms": None,
-                "error": str(exc),
             })
 
             try:
@@ -185,7 +184,7 @@ class DiagnosisEngine:
                     diagnosis=SAFE_FALLBACK["diagnosis"],
                     confidence=SAFE_FALLBACK["confidence"],
                     action_taken=SAFE_FALLBACK["recommended_action"],
-                    reasoning=f"LLM call failed: {exc}",
+                    reasoning=f"LLM call failed: {type(exc).__name__}",
                 )
             except Exception as db_exc:
                 logger.error("failed to record fallback decision: %s", db_exc)

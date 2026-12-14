@@ -99,6 +99,10 @@ akashguard/
 
 ---
 
+## Production
+
+See [deploy/DEPLOY.md](deploy/DEPLOY.md): a free VM behind Cloudflare Tunnel, a rate-limited public "Break it" demo, and daily redeploy caps.
+
 ## Quick Start
 
 ### Prerequisites
@@ -221,16 +225,18 @@ Then the agent syncs active deployments from the Console API into the services t
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/` | Dashboard UI |
-| GET | `/docs` | Swagger UI |
+| GET | `/docs` | Swagger UI (only with `ENABLE_DOCS=true`) |
 | GET | `/api/services` | List monitored services |
-| POST | `/api/services` | Register a service |
 | GET | `/api/status` | Status snapshot (services, recent_events, failure_threshold, agent status) |
 | GET | `/api/health-checks` | Recent health checks |
 | GET | `/api/decisions` | Recent decisions |
 | GET | `/api/stats` | Aggregated stats (checks, recoveries, thresholds) |
 | GET | `/api/events/stream` | SSE event stream |
-| POST | `/api/services/{name}/kill` | Kill deployment on Akash |
-| POST | `/api/services/{name}/simulate-failure` | Simulate failures (demo) |
+| POST | `/api/services/{name}/kill` | Kill deployment on Akash (needs `X-Admin-Token`) |
+| GET | `/api/chaos` | State of the public demo button |
+| GET | `/api/chaos/replay` | Events of the last successful demo run |
+| POST | `/api/chaos/break` | Public, rate-limited kill of the demo service (Turnstile) |
+| POST | `/api/services/{name}/simulate-failure` | Simulate failures (needs `X-Admin-Token` and `SIMULATE_ENABLED=true`) |
 
 ---
 

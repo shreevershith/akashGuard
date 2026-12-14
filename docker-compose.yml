@@ -1,0 +1,35 @@
+# Production: the app publishes no public port; Cloudflare Tunnel is the only way in.
+services:
+  agent:
+    image: ghcr.io/shreevershith/akashguard-agent:${IMAGE_TAG:-local}
+    build: ./agent
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_PATH: /data/akashguard.db
+      DEMO_SDL_PATH: /config/demo-sdl.yaml
+      TRUST_CF_HEADER: "true"
+      AUTO_DISCOVER_DEPLOYMENTS: "false"
+    volumes:
+      - akashguard-data:/data
+      - ./secrets/demo-sdl.yaml:/config/demo-sdl.yaml:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/chaos')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  tunnel:
+    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:-latest}
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on: [agent]
+
+volumes:
+  akashguard-data:
